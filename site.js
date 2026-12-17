@@ -1,4 +1,4 @@
-/* Shared by every page: the join line, its copy button, and the Mac or Windows switch. */
+/* Shared by every page: the join line, the network's link, their copy buttons, the Mac or Windows switch, and the Telegram and YouTube links. */
 (() => {
   'use strict';
   const cfg = window.MYCELIUM || {};
@@ -11,10 +11,35 @@
     el.textContent = text;
     if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', text);
   });
+  /* the network's own address on GitHub, for the step that hands it to an AI assistant */
+  document.querySelectorAll('[data-netlink]').forEach(el => { el.textContent = 'https://github.com/' + net; });
   /* links back to the home page */
   const home = cfg.home || 'index.html';
   document.querySelectorAll('a[data-home]').forEach(a => { a.href = home + a.dataset.home; });
   document.querySelectorAll('[data-terms]').forEach(a => { a.href = 'https://github.com/' + net + '/blob/main/TERMS.md'; });
+
+  /* the Telegram group: one link, set in site-config.js. Until it is set, these links lead to the Join our group section of the home page, and the button there says so */
+  const tg = (cfg.telegram || '').trim();
+  document.querySelectorAll('a[data-telegram]').forEach(a => {
+    if (tg) { a.href = tg; a.rel = 'noopener'; return; }
+    if (!a.closest('#community')) return;
+    a.addEventListener('click', e => {
+      e.preventDefault(); if (a.dataset.wait) return;
+      const was = a.innerHTML; a.dataset.wait = '1'; a.textContent = 'The Telegram link is coming soon';
+      setTimeout(() => { a.innerHTML = was; delete a.dataset.wait; }, 2400);
+    });
+  });
+
+  /* the YouTube channel of the experimental task: one link, set in site-config.js. Until it is set, the link says so */
+  const yt = (cfg.youtube || '').trim();
+  document.querySelectorAll('a[data-youtube]').forEach(a => {
+    if (yt) { a.href = yt; a.rel = 'noopener'; return; }
+    a.addEventListener('click', e => {
+      e.preventDefault(); if (a.dataset.wait) return;
+      const was = a.innerHTML; a.dataset.wait = '1'; a.textContent = 'The channel link is coming soon';
+      setTimeout(() => { a.innerHTML = was; delete a.dataset.wait; }, 2400);
+    });
+  });
 
   const setOS = os => {
     document.querySelectorAll('[data-os]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.os === os)));

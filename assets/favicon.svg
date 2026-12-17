@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#163e32"/><g fill="none" stroke="#d9eea7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 33C12 19 21 12 32 12s20 7 21 21H11Zm16 0v13c0 4-4 5-7 5m17-18v13c0 4 4 5 7 5M32 34v18M16 32c5-5 10-8 16-8s11 3 16 8"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#061210"/><defs><linearGradient id="stem" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#d3dfbf"/><stop offset=".41" stop-color="#fff9de"/><stop offset="1" stop-color="#ecedd5"/></linearGradient>
+<radialGradient id="ambercap" cx=".36" cy=".18" r=".88"><stop stop-color="#ffe1a1"/><stop offset=".55" stop-color="#ffcb77"/><stop offset="1" stop-color="#df9740"/></radialGradient>
+<radialGradient id="mintcap" cx=".36" cy=".18" r=".88"><stop stop-color="#d6f8db"/><stop offset=".55" stop-color="#9edec1"/><stop offset="1" stop-color="#53ae8d"/></radialGradient></defs><g class="sprout">
+  <path d="M25 47C25 67 11 92 50 92S75 67 75 47Z" fill="url(#stem)" stroke="#f6f6de" stroke-width="2"/>
+  <g class="cap">
+    <path d="M5 48C5 31 22 7 50 7S95 31 95 48C95 58 82 57 74 56Q50 53 26 56C18 57 5 58 5 48Z" stroke="#ffe4ac" stroke-width="2.2" fill="url(#ambercap)"/>
+    <g fill="#fff7d9"><ellipse cx="25.5" cy="35" rx="6.8" ry="8.3" transform="rotate(30 25.5 35)"/><ellipse cx="47" cy="20.7" rx="9.4" ry="6.4" transform="rotate(-8 47 20.7)"/><ellipse cx="73" cy="34" rx="7.6" ry="9.2" transform="rotate(-28 73 34)"/></g>
+    <path d="M10 48Q11 53 24 51Q50 48 76 51Q89 53 90 48" fill="none" stroke="#fff6c9" stroke-width="2" opacity=".55" stroke-linecap="round"/>
+  </g>
+  <g class="face">
+    <rect x="27.5" y="59" width="45" height="25" rx="12.5" fill="#102620"/>
+    <g class="blink" fill="#f2ffec"><rect x="35.2" y="65" width="6.4" height="11" rx="3.2"/><rect x="58.4" y="65" width="6.4" height="11" rx="3.2"/></g>
+    <path class="happy" opacity="0" d="M34 72q4-8 8 0M58 72q4-8 8 0" fill="none" stroke="#eaffdf" stroke-width="3.3" stroke-linecap="round"/>
+    <path d="M46 74Q50 79 54 74" fill="none" stroke="#f8ffea" stroke-width="2.3" stroke-linecap="round"/>
+    <path d="M34 77h4M62 77h4" opacity=".78" fill="none" stroke="#ffce80" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+</g></svg>
