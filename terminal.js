@@ -1,8 +1,10 @@
 /* The Mycelium terminal scene: what your terminal shows when you paste the one line.
 
    The line is typed. The installer ticks off its five steps. Three short lines confirm the connection, and then a
-   pathway is laid in coloured stretches by many agents at once, joins into one, grows side branches, and keeps being
-   refined by small detours: the ones that help are taken in and the rest draw back. A small mushroom shows that your
+   pathway is laid in coloured stretches by six agents at once, each from its own starting point, and the stretches
+   join into one. Each agent keeps one short, forked thread searching beside it. At first the pathway winds through three bends. Round after round a shorter way is tried across a bend and
+   kept, and a longer one is tried and drawn back, so the pathway keeps getting straighter. Everything that is tried
+   is tried the same on the left and on the right, which keeps the picture calm. A small mushroom shows that your
    agent is working, and the Karma count rises.
 
    Everything is drawn the way a terminal draws: a fixed grid of characters. The pathway is braille dots (2 x 4 dots
@@ -13,7 +15,7 @@
   'use strict';
   const BOOT = 8.7, INTRO = 4.2, RT = 4.4, ROUNDS = 6, TAIL = 1.0, CYCLE = BOOT + INTRO + RT * ROUNDS + TAIL;
   const IP = [0, 1.0, 3.2, 4.2];                 // first pathway: start points appear, stretches are laid, they join
-  const RP = [0, 1.7, 2.6, 3.5, 4.4];            // one round: detours grow, are tested, the best are taken in, flow
+  const RP = [0, 1.7, 2.6, 3.5, 4.4];            // one round: new ways grow, are tested, the shorter one is taken in, flow
   const NET = (root.MYCELIUM && root.MYCELIUM.network) || 'drpokerface/mycelium-network';
   const CURL = 'curl -fsSL https://raw.githubusercontent.com/' + NET + '/main/install.sh | bash';
   const OK2 = '23 agents actively working on this network', OK3 = 'agents share the work and keep refining the optimal pathway';
@@ -24,7 +26,6 @@
   const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v, lerp = (a, b, k) => a + (b - a) * k;
   const ease = v => { v = clamp(v); return v * v * (3 - 2 * v); }, out = v => 1 - Math.pow(1 - clamp(v), 3);
   const seg = (t, a, b) => clamp((t - a) / (b - a));
-  const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const at = (pts, u) => { const m = pts.length - 1, f = clamp(u) * m, i = Math.min(m - 1, Math.floor(f)), k = f - i; return [lerp(pts[i][0], pts[i + 1][0], k), lerp(pts[i][1], pts[i + 1][1], k)]; };
   const rgb = (r, g, b) => [r / 255, g / 255, b / 255];
 
@@ -33,10 +34,10 @@
     const tc = loop ? now % CYCLE : Math.max(0, now), end = loop ? 1 - ease(seg(tc, CYCLE - 0.55, CYCLE)) : 1, fade = ease(seg(tc, BOOT, BOOT + 0.45)) * end;
     if (tc < BOOT) return { now: now, tc: tc, boot: true, round: 0, t: tc, phrase: 0, fade: 0, end: 1 };
     const q0 = tc - BOOT; if (q0 < INTRO) return { now: now, tc: tc, intro: true, round: 0, t: q0, phrase: 1, fade: fade, end: end };
-    const q = q0 - INTRO, round = Math.floor(q / RT), t = q - round * RT;
+    const q = q0 - INTRO, round = Math.min(ROUNDS - 1, Math.floor(q / RT)), t = q - round * RT;
     return { now: now, tc: tc, round: round, t: t, phrase: t >= RP[1] && t < RP[3] ? 2 : 1, fade: fade, end: end };
   };
-  /* the Karma count: it ticks up slowly while the agent works and jumps when a detour is kept */
+  /* the Karma count: it ticks up slowly while the agent works and jumps when a shorter way is kept */
   const KEPT = [RP[1] + 0.6, RP[1] + 0.95];
   const stats = c => {
     let k = 128, gain = '';
@@ -44,8 +45,6 @@
     else if (!c.boot) { const t = c.t; k = 131 + c.round * 9 + Math.floor(t / 1.5) + (t >= KEPT[0] ? 4 : 0) + (t >= KEPT[1] ? 2 : 0); gain = t >= KEPT[0] && t < KEPT[1] ? '+4' : t >= KEPT[1] && t < KEPT[1] + 0.8 ? '+2' : ''; }
     return { karma: k, gain: gain, dots: '.'.repeat(Math.floor(c.now * 2.2) % 4) };
   };
-  const RING = [rgb(110, 231, 183), rgb(34, 211, 238), rgb(96, 165, 250), rgb(167, 139, 250), rgb(232, 121, 249), rgb(244, 114, 182), rgb(251, 191, 96)];
-  const hue = now => { const f = now * 0.4, i = Math.floor(f) % RING.length, k = ease(f - Math.floor(f)), a = RING[i], b = RING[(i + 1) % RING.length]; return [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)]; };
 
   /* ---- the dots: three grids of light (red, green, blue), one cell per braille dot ---- */
   class Field {
@@ -65,118 +64,104 @@
     ring(nx, ny, rad, c, v, asp) { const n = Math.max(12, Math.round(rad * this.rows * 7)); for (let i = 0; i < n; i++) { const a = i / n * 6.2832; this.dot(nx + Math.cos(a) * rad / asp, ny + Math.sin(a) * rad, c, v, 0); } }
   }
 
-  /* ---- the pathway ---- */
+  /* ---- the pathway ----
+     One line from left to right, in six stretches, each in the colour of the agent that laid it. It starts as three
+     even bends, and each bend is half as tall every time a shorter way across it is kept. Even rounds try the
+     middle bend; odd rounds try the two outer ones together, so the picture is always the same left and right. */
   const WHITE = [1, 1, 1], HOT = [1, 0.93, 0.74];
-  const SPEC = [rgb(110, 231, 183), rgb(45, 212, 191), rgb(34, 211, 238), rgb(56, 189, 248), rgb(96, 165, 250), rgb(129, 140, 248), rgb(167, 139, 250), rgb(232, 121, 249), rgb(244, 114, 182)];
-  const SAMPLES = 112, THICK = 1.6;
+  const SPEC = [rgb(158, 222, 193), rgb(115, 192, 160), rgb(188, 232, 210), rgb(128, 204, 172), rgb(174, 227, 200), rgb(104, 184, 150)];
+  const SAMPLES = 120, THICK = 1.6, N = 6, TALL = 0.21;
   class Pathway {
-    constructor(opts, asp) {
-      const r = rng(opts.seed * 6007), N = this.N = opts.stretches, n = SAMPLES; this.asp = asp; this.x = u => lerp(0.05, 0.95, u);
-      this.pal = i => SPEC[Math.round(i * (SPEC.length - 1) / Math.max(1, N - 1))];
-      /* an uneven, wandering line through a handful of random points */
-      const K = 8, ky = Array.from({ length: K }, (_, k) => k === K - 1 ? 0 : (r() - 0.5) * 0.34), o0 = new Float32Array(n + 1);
-      for (let j = 0; j <= n; j++) { const f = j / n * (K - 1), i = Math.min(K - 2, Math.floor(f)), s = f - i, p0 = ky[Math.max(0, i - 1)], p1 = ky[i], p2 = ky[i + 1], p3 = ky[Math.min(K - 1, i + 2)]; o0[j] = 0.5 * (2 * p1 + (p2 - p0) * s + (2 * p0 - 5 * p1 + 4 * p2 - p3) * s * s + (3 * p1 - p0 - 3 * p2 + p3) * s * s * s) + 2.1 * (0.008 * Math.sin(j / n * 31 + ky[0] * 40) + 0.005 * Math.sin(j / n * 57 + ky[1] * 40)) * Math.min(1, (n - j) / 8); }
-      this.u = Array.from({ length: N }, (_, i) => clamp((i + 0.5) / N + (r() - 0.5) * 0.5 / N));          // where each agent starts its stretch
-      this.b = Array.from({ length: N + 1 }, (_, i) => i === 0 ? 0 : i === N ? 1 : (this.u[i - 1] + this.u[i]) / 2);
-      const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
-      this.lay = new Array(N); shuffle(Array.from({ length: N }, (_, i) => i)).forEach((i, k) => { this.lay[i] = k; });
-      /* side branches: each leans the way the flow runs, may fork, and is anchored to a point of the pathway */
-      this.tw = [];
-      for (let k = 0, NB = opts.branches; k < NB; k++) { const segs = [], side = k % 2 ? 1 : -1;
-        const grow = (x, y, ang, len, depth, t0) => { const pts = [[x, y]], curl = (r() - 0.5) * 0.9, st = 7; for (let j = 0; j < st; j++) { ang += curl * 0.11 + (r() - 0.5) * 0.3; x += Math.cos(ang) * len / st / asp; y += Math.sin(ang) * len / st; pts.push([x, y]); if (depth < 2 && r() < (depth ? 0.1 : 0.27)) grow(x, y, ang + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5), len * (0.5 + r() * 0.25), depth + 1, t0 + (1 - t0) * (j + 1) / (st + 1)); } segs.push({ pts: pts, t0: t0, depth: depth }); };
-        grow(0, 0, side * (0.7 + r() * 0.75), 0.13 + r() * 0.15, 0, 0);
-        this.tw.push({ u: 0.04 + 0.92 * (k + 0.15 + r() * 0.7) / NB, segs: segs, ph: r() * 6.28, sp: 0.3 + r() * 0.35 }); }
-      /* every round a few detours grow out of the pathway at different places; the two that help most are taken in */
-      this.O = [o0]; this.bumps = [];
-      for (let p = 0; p < (opts.rounds || ROUNDS); p++) {
-        const cur = this.O[p], next = Float32Array.from(cur), w0 = (1 + 3 * p) % N, wins = [w0, (w0 + Math.floor(N / 2)) % N], list = [], want = 4 + (r() < 0.5 ? 1 : 0);
-        const order = wins.concat(shuffle(Array.from({ length: N }, (_, i) => i).filter(i => wins.indexOf(i) < 0)));
-        for (const i of order) {
-          const win = wins.indexOf(i); if (list.length >= want) break;
-          const w = (win >= 0 ? 1.8 + r() * 0.6 : 1.1 + r() * 0.6) / N, mid = this.u[i] + (r() - 0.5) * 0.3 / N, ua = clamp(Math.max(0.03, mid - w / 2)), ub = Math.min(0.97, Math.max(ua + 0.09, mid + w / 2)), base = this.off(cur, (ua + ub) / 2);
-          let a = (win >= 0 ? 0.12 + r() * 0.035 : 0.075 + r() * 0.045) * (r() < 0.5 ? -1 : 1);
-          const ok = s => Math.abs(base + s) <= 0.255 && !list.some(q => (q.a > 0) === (s > 0) && ua < q.ub + 0.05 && ub > q.ua - 0.05);
-          if (!ok(a)) a = -a; if (!ok(a)) { if (win < 0) continue; if (Math.abs(base + a) > Math.abs(base - a)) a = -a; }
-          list.push({ i: i, ua: ua, ub: ub, a: a, win: win });
-          if (win >= 0) for (let j = 0; j <= n; j++) { const u = j / n; if (u > ua && u < ub) next[j] += a * Math.pow(Math.sin(Math.PI * (u - ua) / (ub - ua)), 2); }
-        }
-        shuffle(list.map((_, k) => k)).forEach((k, q) => { list[q].k = k; });
-        this.bumps.push(list); this.O.push(next);
-      }
+    constructor(asp) {
+      this.asp = asp; this.x = u => lerp(0.06, 0.94, u);
+      this.b = [0, 1, 2, 3, 4, 5, 6].map(i => i / N); this.u = [0, 1, 2, 3, 4, 5].map(i => (i + 0.5) / N);      // where each stretch begins and ends, and where its agent starts
+      this.lay = [2, 1, 0, 0, 1, 2];                                                                                 // the two in the middle start first, then their neighbours, then the ends
+      /* how tall each of the three bends is, round by round */
+      this.tall = [[1, 1, 1]]; for (let p = 0; p < ROUNDS; p++) { const a = this.tall[p].slice(); if (p % 2 === 0) a[1] /= 2; else { a[0] /= 2; a[2] /= 2; } this.tall.push(a); }
     }
-    off(o, u) { const f = clamp(u) * SAMPLES, i = Math.min(SAMPLES - 1, Math.floor(f)); return lerp(o[i], o[i + 1], f - i); }
-    path(o) { const pts = new Array(SAMPLES + 1); for (let j = 0; j <= SAMPLES; j++) pts[j] = [this.x(j / SAMPLES), 0.5 + o[j]]; return pts; }
-    colours(F, pts, u0, u1) { for (let i = 0; i < this.N; i++) { const a = Math.max(u0, this.b[i]), b = Math.min(u1, this.b[i + 1]); if (b > a) F.stroke(pts, a, b, this.pal(i), 0.95, THICK); } }
+    /* how far the pathway is from the middle line at u, for bends of the given heights */
+    off(a, u) { return TALL * a[Math.min(2, Math.floor(u * 3))] * Math.sin(3 * Math.PI * u); }
+    path(a) { const pts = new Array(SAMPLES + 1); for (let j = 0; j <= SAMPLES; j++) { const u = j / SAMPLES; pts[j] = [this.x(u), 0.5 + this.off(a, u)]; } return pts; }
+    /* one bend h, drawn at k times its present height. With `bulge` the middle of it swells further out */
+    bend(a, h, k, bulge) { const pts = []; for (let j = 0; j <= 40; j++) { const q = j / 40, u = (h + q) / 3; pts.push([this.x(u), 0.5 + TALL * a[h] * k * Math.sin(3 * Math.PI * u) * (1 + (bulge || 0) * Math.pow(Math.sin(Math.PI * q), 2))]); } return pts; }
+    /* each agent keeps one short thread searching the soil beside the pathway, on the outside of its bend. The two of a bend lean apart
+       and each ends in a small fork, so the twelve tips make the same pattern on the left and on the right */
     twigs(F, pts, grown, now) {
-      for (const w of this.tw) { const A = at(pts, w.u), g = grown * (0.8 + 0.2 * Math.sin(now * w.sp + w.ph)); let i = 0; while (i < this.N - 1 && w.u > this.b[i + 1]) i++; const col = this.pal(i);
-        for (const s of w.segs) { const gg = clamp((g - s.t0) / (1 - s.t0 + 0.001)); if (gg <= 0.03) continue; const P = s.pts.map(q => [A[0] + q[0], A[1] + q[1]]), lv = 0.46 / (1 + s.depth * 0.22); F.stroke(P, 0, gg, col, lv, 0); F.dot(...at(P, gg), WHITE, lv * 1.5, 0); } }
+      for (let i = 0; i < N; i++) { const u = this.u[i], A = at(pts, u), s = Math.sin(3 * Math.PI * u) >= 0 ? 1 : -1, lean = (i % 2 ? 1 : -1) * 0.42, g = grown * (0.86 + 0.14 * Math.sin(now * 0.6 + (i % 2 ? 0 : 1) + Math.floor(i / 2) * 2.1)), len = 0.15;
+        const to = (p, a, l) => [p[0] + Math.sin(a) * l / this.asp, p[1] + s * Math.cos(a) * l], E = to(A, lean, len), stem = [A, to(A, lean * 0.6, len * 0.5), E];
+        F.stroke(stem, 0, Math.min(1, g * 1.35), SPEC[i], 0.5, 0); const f = clamp((g - 0.72) / 0.28); if (f <= 0) continue;
+        for (const d of [-0.62, 0.62]) { const T = [E, to(E, lean + d, 0.07)]; F.stroke(T, 0, f, SPEC[i], 0.44, 0); F.dot(...at(T, f), WHITE, 0.5, 0); } }
     }
+    colours(F, pts, u0, u1) { for (let i = 0; i < N; i++) { const a = Math.max(u0, this.b[i]), b = Math.min(u1, this.b[i + 1]); if (b > a) F.stroke(pts, a, b, SPEC[i], 0.95, THICK); } }
+    /* how much of the first pathway's wandering is gone, from 0 to 1 */
+    saved(a) { const len = q => { const pts = this.path(q); let s = 0; for (let j = 1; j < pts.length; j++) s += Math.hypot((pts[j][0] - pts[j - 1][0]) * this.asp, pts[j][1] - pts[j - 1][1]); return s; }, flat = 0.88 * this.asp, first = len(this.tall[0]) - flat; return 1 - (len(a) - flat) / first; }
     frame(F, c) {
-      F.clear(); if (c.boot) return; const now = c.now, N = this.N, asp = this.asp, cy = 0.5;
+      F.clear(); if (c.boot) return; const now = c.now, asp = this.asp;
       if (c.intro) {
-        const t = c.t, o = this.O[0], pts = this.path(o), span = (IP[2] - IP[1] - 0.9) / (N - 1), f = seg(t, IP[2], IP[2] + 0.6);
-        for (let i = 0; i < N; i++) {             // the pathway appears at many places at once, each stretch in its own colour
-          const col = this.pal(i), L = this.lay[i], P = at(pts, this.u[i]), s = out(seg(t, 0.08 + L * 0.085, 0.5 + L * 0.085)), Ti = IP[1] + L * span, g2 = ease(seg(t, Ti, Ti + 0.85));
-          if (s > 0 && g2 <= 0) { F.dot(P[0], P[1], col, s * (0.9 + 0.25 * Math.sin(now * 5 + i)), 1.5); const z = seg(t, 0.08 + L * 0.085, 0.9 + L * 0.085); if (z < 1) F.ring(P[0], P[1], 0.014 + z * 0.04, col, 0.7 * (1 - z), asp); }
-          if (g2 > 0) { const uL = lerp(this.u[i], this.b[i], g2), uR = lerp(this.u[i], this.b[i + 1], g2); F.stroke(pts, uL, uR, col, 0.95, THICK);
-            if (g2 < 1) { F.dot(...at(pts, uL), WHITE, 1.1, 1.5); F.dot(...at(pts, uR), WHITE, 1.1, 1.5); } else { const z = seg(t, Ti + 0.85, Ti + 1.25); if (z < 1 && i < N - 1) F.ring(this.x(this.b[i + 1]), cy + this.off(o, this.b[i + 1]), 0.012 + z * 0.03, WHITE, 0.7 * (1 - z), asp); } }
+        const t = c.t, a = this.tall[0], pts = this.path(a), f = seg(t, IP[2], IP[2] + 0.6);
+        for (let i = 0; i < N; i++) {             // the pathway appears at six places at once, each stretch in its own colour
+          const col = SPEC[i], L = this.lay[i], P = at(pts, this.u[i]), s = out(seg(t, 0.1 + L * 0.2, 0.55 + L * 0.2)), Ti = IP[1] + L * 0.5, g = ease(seg(t, Ti, Ti + 1.0));
+          if (s > 0 && g <= 0) { F.dot(P[0], P[1], col, s * (0.9 + 0.25 * Math.sin(now * 5 + i)), 1.5); const z = seg(t, 0.1 + L * 0.2, 0.95 + L * 0.2); if (z < 1) F.ring(P[0], P[1], 0.014 + z * 0.045, col, 0.7 * (1 - z), asp); }
+          if (g > 0) { const uL = lerp(this.u[i], this.b[i], g), uR = lerp(this.u[i], this.b[i + 1], g); F.stroke(pts, uL, uR, col, 0.95, THICK);
+            if (g < 1) { F.dot(...at(pts, uL), WHITE, 1.1, 1.5); F.dot(...at(pts, uR), WHITE, 1.1, 1.5); } else { const z = seg(t, Ti + 1.0, Ti + 1.4); if (z < 1 && i < N - 1) F.ring(this.x(this.b[i + 1]), 0.5 + this.off(a, this.b[i + 1]), 0.012 + z * 0.03, WHITE, 0.7 * (1 - z), asp); } }
         }
         this.twigs(F, pts, ease(seg(t, IP[2] + 0.1, IP[3])) * Math.min(1, f * 3), now);
         if (f > 0 && f < 1) F.dot(...at(pts, f), HOT, 1.8, 2.6);                 // the stretches become one pathway and flow starts
         if (f >= 1) { const g = pts[SAMPLES], q = seg(t, IP[2] + 0.6, IP[3] + 0.3); F.ring(g[0], g[1], 0.03 + q * 0.11, WHITE, 0.8 * (1 - q), asp); for (let i = 0; i < 4; i++) F.dot(...at(pts, ((t - IP[2]) * 0.45 + i / 4) % 1), HOT, 0.9, 1.2); }
         return;
       }
-      const p = Math.min(this.bumps.length - 1, c.round), t = c.t, m = ease(seg(t, RP[2], RP[3])), mm = ease(seg(t, RP[1] + 0.15, RP[3] - 0.15)), bb = seg(t, RP[3], RP[4]);
-      const A0 = this.O[p], A1 = this.O[p + 1], o = new Float32Array(SAMPLES + 1); for (let j = 0; j <= SAMPLES; j++) o[j] = A0[j] + (A1[j] - A0[j]) * mm;
-      const pts = this.path(o);
+      const p = c.round, t = c.t, grow = out(seg(t, 0.1, RP[1] - 0.3)), mm = ease(seg(t, RP[1] + 0.15, RP[3] - 0.15)), back = ease(seg(t, RP[2], RP[3])), bb = seg(t, RP[3], RP[4]);
+      const A0 = this.tall[p], A1 = this.tall[p + 1], a = A0.map((v, h) => lerp(v, A1[h], mm)), pts = this.path(a), wins = p % 2 === 0 ? [1] : [0, 2], lost = p % 2 === 0 ? [0, 2] : [1];
+      /* the ways that are tried this round: each grows from both of its ends and meets in the middle */
+      const half = (P, e, col0, col1, lv) => { F.stroke(P, 0, 0.5 * e, col0, lv, 0); F.stroke(P, 1 - 0.5 * e, 1, col1, lv, 0); if (e < 1) { F.dot(...at(P, 0.5 * e), WHITE, 1, 0); F.dot(...at(P, 1 - 0.5 * e), WHITE, 1, 0); } };
+      for (const h of lost) { const e = grow * (1 - back); if (e > 0.02) half(this.bend(A0, h, 1, 0.75), e, SPEC[2 * h], SPEC[2 * h + 1], 0.6 * (1 - back * 0.4)); }      // a longer way: it is drawn back
+      for (const h of wins) { const P = this.bend(A0, h, 0.5), ts = seg(t, RP[1] - 0.25, RP[1] + 0.2); if (mm < 1) half(P, grow, SPEC[2 * h], SPEC[2 * h + 1], 0.85 * (1 - mm)); if (ts > 0 && ts < 1) F.dot(...at(P, ts), WHITE, 1.4, 1.6); }      // a shorter way: the pathway moves onto it
       this.twigs(F, pts, 1, now); this.colours(F, pts, 0, 1);
-      for (let i = 0; i < 5; i++) F.dot(...at(pts, (now * 0.21 + i / 5) % 1), HOT, 0.9, 1.15);                     // the flow never stops
-      for (const b of this.bumps[p]) {
-        const col = this.pal(b.i), e = out(seg(t, 0.08 + b.k * 0.16, 1.0 + b.k * 0.16)); if (e <= 0 || (b.win < 0 && m >= 1)) continue;
-        const live = b.win >= 0 ? 1 : 1 - m;
-        const bp = Array.from({ length: 41 }, (_, k) => { const s = k / 40, u = lerp(b.ua, b.ub, s), h = b.a * Math.pow(Math.sin(Math.PI * s), 2); return [this.x(u), cy + (b.win >= 0 ? this.off(A0, u) + h : this.off(o, u) + h * live)]; });
-        const ts = seg(t, RP[1] + 0.05 + b.k * 0.05, RP[1] + 0.45 + b.k * 0.05), tested = seg(t, RP[1] + 0.45 + b.k * 0.05, RP[1] + 0.7 + b.k * 0.05);
-        if (b.win >= 0) F.stroke(bp, 0, e, col, 0.9 * (1 - mm * 0.95), 1.3 + 0.3 * tested);          // kept: the pathway moves onto it
-        else F.stroke(bp, 0, e, col, lerp(0.8, 0.45, tested) * (1 - m * 0.6), 1.1);                    // not kept: it draws back
-        if (e < 1) F.dot(...at(bp, e), WHITE, 0.95, 1.35);
-        if (ts > 0 && ts < 1) F.dot(...at(bp, ts), WHITE, 1.3, 1.7);
-      }
+      for (let i = 0; i < N; i++) F.dot(...at(pts, this.u[i]), WHITE, 0.55, 1.2);                                     // where each agent stands
+      for (let i = 0; i < 5; i++) F.dot(...at(pts, (now * (0.19 + 0.012 * p) + i / 5) % 1), HOT, 0.9, 1.15);          // the flow never stops
       const g = pts[SAMPLES]; F.dot(g[0], g[1], WHITE, 0.8 + 0.2 * Math.sin(now * 5), 1.9);
       if (bb > 0) { const q = Math.min(1, bb * 1.25); F.dot(...at(pts, ease(q)), HOT, 1.7, 2.6); if (bb > 0.7) { const z = (bb - 0.7) / 0.3; F.ring(g[0], g[1], 0.03 + z * 0.11, WHITE, 0.8 * (1 - z), asp); } }
+      this.now = this.saved(a);
     }
   }
 
-  /* ---- the mushroom: a small character in half blocks. It blinks, and bobs by half a row. ----
-     # cap   h cap highlight   d cap shadow   w spot   o face   s face shadow   e eye   k eye sparkle   p cheek   m mouth */
+  /* ---- the mushroom: your agent, as a small character in half blocks. A glossy cap with the letters AI, a line of
+     light under its rim, and a dark visor with two bright eyes. It blinks, bobs by half a row, and its eyes smile
+     when Karma arrives.
+     # cap   h cap highlight   d cap shadow   k letters   w light   r rim light   o body   s body shadow   v visor   e eye   p cheek   g the light it stands in */
   const MUSH = [
-    '.....######.....',
-    '...##hh######...',
-    '..#hhww#######..',
-    '.##h#ww####ww##.',
-    '.##########ww##.',
-    '###ww##########d',
-    '###ww#######w#dd',
-    '.dddddddddddddd.',
-    '..oooooooooooo..',
-    '..ooekooooekoo..',
-    '..ooeeooooeeoo..',
-    '..opoomoomoops..',
-    '..ooooommoooos..',
-    '...ssssssssss...'];
+    '......######......',
+    '....#hh#######....',
+    '...#h#k###kkk##...',
+    '..###k#k###k####..',
+    '.####kkk###k####d.',
+    '.####k#k###k####d.',
+    '#####k#k##kkk###dd',
+    '#w##############wd',
+    '.rrrrrrrrrrrrrrrr.',
+    '....oooooooooo....',
+    '....ovvvvvvvvo....',
+    '....ovevvvvevo....',
+    '....ovvvvvvvvo....',
+    '....poooooooop....',
+    '.....ssssssss.....',
+    '....gggggggggg....'];
+  /* the two rows of the eyes when it is glad: each eye becomes a small arch */
+  const GLAD = { 10: '....ovevvvvevo....', 11: '....oevevveveo....' };
   const MW = MUSH[0].length, MH = MUSH.length;
-  const TXT = [205, 214, 208], DIM = [104, 120, 114], GOLDT = [255, 214, 138], HONEY = [196, 150, 78], OKC = [110, 231, 183], WHT = [240, 244, 240], NETC = [125, 211, 252];
+  const TXT = [205, 214, 208], DIM = [104, 120, 114], GOLDT = [255, 206, 128], HONEY = [196, 150, 78], OKC = [158, 222, 193], WHT = [240, 244, 240], NETC = [188, 232, 210];
   const wrap = (s, n) => { const outl = []; let line = ''; s.split(' ').forEach(w => { if (line && (line + ' ' + w).length > n) { outl.push(line); line = w; } else line = line ? line + ' ' + w : w; }); outl.push(line); return outl; };
 
   /* ---- one screen of characters ---- */
-  const DEFAULTS = { cols: 100, rows: 27, layout: 'side', seed: 21, stretches: 6, branches: 6 };
-  const COMPACT = { cols: 78, rows: 25, stretches: 5, branches: 5, seed: 21 };   // for a narrower box, such as half a page
-  const NARROW = { cols: 56, rows: 32, layout: 'stack' };
+  const DEFAULTS = { cols: 100, rows: 27, layout: 'side' };
+  const COMPACT = { cols: 78, rows: 25 };        // for a narrower box, such as half a page
+  const NARROW = { cols: 56, rows: 33, layout: 'stack' };
   class Scene {
     constructor(opts) {
       const o = this.o = Object.assign({}, DEFAULTS, opts), C = o.cols, R = o.rows;
       this.pre = CURL.length > C - 4 ? CURL.slice(0, C - 5) + '…' : CURL; this.ok3 = wrap(OK3, C - 4); const r0 = 5 + this.ok3.length;
-      const g = this.reg = o.layout === 'bare' ? { c0: 0, r0: 0, pc: C, pr: R } : o.layout === 'side' ? { c0: 1, r0: r0, pc: C - 34, pr: R - r0 - 1 } : { c0: 1, r0: r0, pc: C - 2, pr: R - r0 - 2 - Math.ceil(MH / 2) };
-      this.F = new Field(g.pc * 2, g.pr * 4); this.path = new Pathway(o, g.pc / (g.pr * 2));
+      const g = this.reg = o.layout === 'bare' ? { c0: 0, r0: 0, pc: C, pr: R } : o.layout === 'side' ? { c0: 1, r0: r0, pc: C - 34, pr: R - r0 - 2 } : { c0: 1, r0: r0, pc: C - 2, pr: R - r0 - 3 - Math.ceil(MH / 2) };
+      this.F = new Field(g.pc * 2, g.pr * 4); this.path = new Pathway(g.pc / (g.pr * 2));
     }
     /* draw the screen as it is `time` seconds into the scene, into a w x h box at the origin of ctx */
     draw(x, w, h, time, loop) {
@@ -205,21 +190,22 @@
       if (live || T >= OK_AT[0]) { put(2, 1, '✓', OKC); const q = put(2, 3, 'connected to network ', TXT, soft); put(2, q, NET, NETC, soft); }
       if (live || T >= OK_AT[1]) { put(3, 1, '✓', OKC); const q = put(3, 3, '23', WHT, soft); put(3, q, OK2.slice(2), TXT, soft); }
       if (live || T >= OK_AT[2]) { put(4, 1, '✓', OKC); this.ok3.forEach((ln, i) => put(4 + i, 3, ln, TXT, soft)); }
+      /* under the pathway: which round it is, and how much of its wandering has been cut */
+      if (live && !c.intro) { const row = g.r0 + g.pr, q = put(row, 2, 'round ' + (c.round + 1), DIM, c.fade), pc = Math.round(100 * (this.path.now || 0)); if (pc > 0) { const q2 = put(row, q + 3, 'detours cut ', DIM, c.fade); put(row, q2, pc + '%', GOLDT, c.fade); } }
       /* the status: the mushroom, that your agent is working, and the Karma count */
-      const cap = hue(c.now), dots = st.dots, num = st.gain ? WHT : GOLDT, work = 'your agent is working', kt = 'karma tokens accumulated', ks = String(st.karma);
-      const blink = (c.now % 3.7) > 3.52, bob = live && Math.floor(c.now * 1.25) % 2 ? 0.5 : 0, a = sa * E;
-      const shade = { '#': cap, h: [lerp(cap[0], 1, 0.4), lerp(cap[1], 1, 0.4), lerp(cap[2], 1, 0.4)], d: [cap[0] * 0.68, cap[1] * 0.68, cap[2] * 0.68], w: [1, 1, 1], o: [0.96, 0.93, 0.87], s: [0.8, 0.76, 0.69], e: [0.09, 0.11, 0.1], k: [1, 1, 1], p: [1, 0.62, 0.68], m: [0.5, 0.26, 0.26] };
-      const mush = (row, col) => { if (a <= 0.03) return; for (let y = 0; y < MH; y++) for (let q = 0; q < MW; q++) { let ch2 = MUSH[y][q]; if (ch2 === '.') continue; if (blink && y === 9 && (ch2 === 'e' || ch2 === 'k')) ch2 = 'o'; const v = shade[ch2]; x.fillStyle = 'rgb(' + (v[0] * 255 * a | 0) + ',' + (v[1] * 255 * a | 0) + ',' + (v[2] * 255 * a | 0) + ')'; x.fillRect((col + q) * cw, (row + y / 2 - bob) * ch, cw + 0.4, ch / 2 + 0.4); } };
-      const capT = [cap[0] * 255, cap[1] * 255, cap[2] * 255];
+      const cap = [1, 0.808, 0.502], dots = st.dots, num = st.gain ? WHT : GOLDT, work = 'your agent is working', kt = 'karma tokens accumulated', ks = String(st.karma);
+      const blink = (c.now % 3.7) > 3.52, glad = !!st.gain, bob = live && Math.floor(c.now * 1.25) % 2 ? 0.5 : 0, a = sa * E, lit = glad ? 1 : 0.5 + 0.5 * Math.sin(c.now * 2.4);
+      const shade = { '#': cap, h: [lerp(cap[0], 1, 0.5), lerp(cap[1], 1, 0.5), lerp(cap[2], 1, 0.5)], d: [cap[0] * 0.68, cap[1] * 0.68, cap[2] * 0.68], k: [0.07, 0.11, 0.09], w: [1, 1, 1], r: [lerp(cap[0], 1, 0.45 + 0.4 * lit), lerp(cap[1], 1, 0.45 + 0.4 * lit), lerp(cap[2], 1, 0.45 + 0.4 * lit)], o: [0.96, 0.93, 0.87], s: [0.8, 0.76, 0.69], v: [0.045, 0.085, 0.075], e: blink ? [0.36, 0.33, 0.24] : [1, 0.95, 0.78], p: [0.914, 0.718, 0.392], g: [cap[0] * 0.15, cap[1] * 0.15, cap[2] * 0.15] };
+      const mush = (row, col) => { if (a <= 0.03) return; for (let y = 0; y < MH; y++) { const line = glad && !blink && GLAD[y] ? GLAD[y] : MUSH[y]; for (let q = 0; q < MW; q++) { const ch2 = line[q]; if (ch2 === '.') continue; const v = shade[ch2]; x.fillStyle = 'rgb(' + (v[0] * 255 * a | 0) + ',' + (v[1] * 255 * a | 0) + ',' + (v[2] * 255 * a | 0) + ')'; x.fillRect((col + q) * cw, (row + y / 2 - (ch2 === 'g' ? 0 : bob)) * ch, cw + 0.4, ch / 2 + 0.4); } } };
       if (o.layout === 'side') {
-        x.fillStyle = 'rgba(240,234,221,' + (0.12 * a).toFixed(3) + ')'; x.fillRect((g.pc + 3.5) * cw, g.r0 * ch, 1, g.pr * ch);
-        const mid = g.pc + 19, r1 = g.r0 + Math.max(1, Math.floor((g.pr - 15) / 2)); mush(r1 + 1, mid - MW / 2 + 1);
-        let q = put(r1 + 10, mid - 10, work, TXT, sa); put(r1 + 10, q, dots, capT, sa);
-        put(r1 + 12, mid - 11, kt, HONEY, sa); q = put(r1 + 13, mid + 1 - Math.ceil(ks.length / 2), ks, num, sa); put(r1 + 13, q + 1, st.gain, GOLDT, sa);
+        x.fillStyle = 'rgba(244,246,235,' + (0.12 * a).toFixed(3) + ')'; x.fillRect((g.pc + 3.5) * cw, g.r0 * ch, 1, (g.pr + 1) * ch);
+        const mid = g.pc + 19, r1 = g.r0 + Math.max(0, Math.floor((g.pr - 15) / 2)); mush(r1 + 1, mid - MW / 2 + 1);
+        let q = put(r1 + 11, mid - 10, work, TXT, sa); put(r1 + 11, q, dots, GOLDT, sa);
+        put(r1 + 13, mid - 11, kt, HONEY, sa); q = put(r1 + 14, mid + 1 - Math.ceil(ks.length / 2), ks, num, sa); put(r1 + 14, q + 1, st.gain, GOLDT, sa);
       } else {
-        const r1 = Rw - 1 - Math.ceil(MH / 2); mush(r1, 2);
-        let q = put(r1 + 2, 21, work, TXT, sa); put(r1 + 2, q, dots, capT, sa);
-        put(r1 + 4, 21, kt, HONEY, sa); q = put(r1 + 5, 21, ks, num, sa); put(r1 + 5, q + 1, st.gain, GOLDT, sa);
+        const r1 = Rw - Math.ceil(MH / 2) - 1; mush(r1, 2);
+        let q = put(r1 + 2, 22, work, TXT, sa); put(r1 + 2, q, dots, GOLDT, sa);
+        put(r1 + 4, 22, kt, HONEY, sa); q = put(r1 + 5, 22, ks, num, sa); put(r1 + 5, q + 1, st.gain, GOLDT, sa);
       }
       return c;
     }
